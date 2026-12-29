@@ -1,0 +1,2 @@
+# Seulement pour les ordres réels Polymarket (le scanner papier n'utilise que la bibliothèque standard)
+polymarket-client>=0.24
