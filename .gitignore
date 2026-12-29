@@ -1,0 +1,14 @@
+# secrets : ne JAMAIS publier
+.env
+.env.*
+!.env.example
+discord_*.txt
+# données locales (soldes, positions, journaux)
+data/
+STOP
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
