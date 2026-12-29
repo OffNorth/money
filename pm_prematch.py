@@ -203,3 +203,19 @@ def game_legs(g: PolyGame, asks: dict[str, list[tuple[float, float]]]) -> list[L
                         ref={"token_id": t.token_id, "ask": price, "shares": size,
                              "fee_rate": t.fee_rate, "fee_exp": t.fee_exp}))
     return legs
+
+
+def fetch_tops(token_ids: list[str], chunk: int = 200, workers: int = 4) -> dict[str, dict]:
+    """token_id -> {"ask", "ask_size", "bid", "tick", "min_size"} : meilleurs prix seulement (None si le côté est vide)."""
+    chunks = [token_ids[i:i + chunk] for i in range(0, len(token_ids), chunk)]
+    if not chunks:
+        return {}
+    out = {}
+    with ThreadPoolExecutor(max_workers=min(workers, len(chunks))) as ex:
+        for books in ex.map(lambda c: _http(f"{CLOB}/books", [{"token_id": t} for t in c]), chunks):
+            for b in books:
+                ask = min(((float(a["price"]), float(a["size"])) for a in b.get("asks", [])), default=(None, 0.0))
+                bid = max((float(a["price"]) for a in b.get("bids", [])), default=None)
+                out[b["asset_id"]] = {"ask": ask[0], "ask_size": ask[1], "bid": bid, "tick": float(b.get("tick_size") or 0.01),
+                                      "min_size": float(b.get("min_order_size") or 5)}
+    return out

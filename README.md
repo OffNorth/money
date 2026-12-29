@@ -1,8 +1,9 @@
-# money — surebets d'avant-match Polymarket × Stake
+# money — surebets d'avant-match Polymarket × Stake (et autres sites)
 
 Scanner qui compare les cotes des matchs **à venir** sur Polymarket et Stake, et signale quand couvrir toutes les issues d'un match coûte moins que ce que ça rapporte.
 
 - **Par défaut, tout est sur le papier** : aucun ordre, aucun argent.
+- Il compare aussi Kalshi, SX Bet, Cloudbet et Pinnacle, **en lecture seule** : voir [Autres sites](#autres-sites).
 - Avec `--live-poly`, le bot envoie de **vrais ordres Polymarket**. Le pari Stake reste **toujours un clic humain**.
 
 > ⚠️ **Aucun gain n'est garanti.** Une cote peut bouger entre les deux paris, et les deux sites peuvent régler différemment un abandon, un report ou un match nul. Vérifie aussi que tu as le droit d'utiliser les deux sites dans ton pays et que leurs conditions l'autorisent. Ne joue que ce que tu peux perdre.
@@ -43,6 +44,29 @@ stake.bet (ton navigateur) ── userscript, toutes les 6 s ──► scan.py �
 3. **Seuils** : au-dessus de 0,1 % le surebet est signalé une fois ; au-dessus de 0,3 % il est « pris », avec `@everyone`.
 4. **Simulation** : 3 s après, le bot rejoue l'achat Polymarket, puis attend une cote Stake **lue après l'ordre**. La bankroll papier suit ce résultat : ordre non rempli = position annulée, cote baissée = perte de revente.
 
+## Autres sites
+
+À côté de Polymarket × Stake, `scan.py` compare d'autres sites, **toujours sur le papier** : ce code ne sait pas parier. Il marche même sans Stake ouvert.
+
+| Site | Clé à mettre dans `.env` | Remarque |
+| --- | --- | --- |
+| Kalshi | aucune | actif d'office |
+| SX Bet | `SX_API_KEY` | gratuite, onglet *Account → Overview* de sx.bet |
+| Cloudbet | `CLOUDBET_API_KEY` | menu du compte ; Cloudbet demande un dépôt d'environ 10 € |
+| Pinnacle | `ODDS_API_KEY` | passe par the-odds-api.com, forfait gratuit d'environ 500 crédits par mois ; sert de référence de prix, jamais de pari |
+
+Un site sans clé est simplement ignoré. **Vérifie que chaque site est autorisé dans ton pays** avant d'y ouvrir un compte : Kalshi, SX Bet, Cloudbet et Pinnacle refusent chacun plusieurs pays.
+
+Le bot cherche trois choses, à ne pas confondre :
+
+1. **Surebet entre sites** : toutes les issues sont couvertes. Chaque cote est relue juste avant l'annonce.
+2. **Ordre posé sur Polymarket** : on propose un meilleur prix et on attend, sans frais. Rien n'est gagné tant que personne ne prend l'ordre, et la couverture peut bouger entre-temps. Le bot simule tout ça et compte le résultat réel au moment où l'ordre est pris.
+3. **Value bet** : une cote plus haute que le prix juste estimé d'après Pinnacle. **Ce n'est pas un surebet : chaque pari peut perdre.** Avec le forfait gratuit, Pinnacle n'est relu que quelques fois par jour.
+
+Marchés comparés : vainqueur, 1X2, **totaux et handicaps** en ligne « .5 » (les autres peuvent être remboursées). Les totaux et handicaps de Stake ne sont pas lus. Les marchés dont la règle diffère (temps réglementaire contre prolongations) sont ignorés, tout comme un match dont le favori n'est pas le même sur les deux sites.
+
+Au tout premier lancement, compte 3 à 4 minutes avant le premier résultat.
+
 ## Options utiles
 
 | Option | Défaut | Rôle |
@@ -54,6 +78,10 @@ stake.bet (ton navigateur) ── userscript, toutes les 6 s ──► scan.py �
 | `--reentry-step` | `0.005` | marge en plus exigée pour remiser sur un même match |
 | `--sim-delay` | `3` | délai de la simulation, `0` pour la désactiver |
 | `--days` | `3` | horizon des matchs, en jours |
+| `--books` | tous | autres sites comparés, par exemple `kalshi,sxbet`, ou `aucun` |
+| `--multi-margin` | `0.005` | autres sites : marge minimale d'un surebet |
+| `--maker-margin` | `0.01` | autres sites : marge minimale d'un ordre posé |
+| `--value-edge` | `0.03` | autres sites : avantage minimal d'une value bet |
 | `--once` | | un seul tour, puis arrêt |
 | `--reset-bankroll` | | remet la bankroll papier à zéro |
 
@@ -137,6 +165,11 @@ Le bot ne revend jamais automatiquement une position.
 | `arbs_DATE.jsonl` | chaque surebet à son apparition |
 | `sim_sequence.jsonl` | résultat de chaque séquence simulée |
 | `lifetimes.jsonl` | durée de vie et cause de disparition (bilan : `python lifetimes_causes.py`) |
+| `multi_arbs_DATE.jsonl` | surebets entre sites |
+| `multi_lifetimes_DATE.jsonl` | leur durée de vie |
+| `multi_maker_DATE.jsonl` | ordres posés fictifs : posé, pris ou annulé |
+| `multi_values_DATE.jsonl` | value bets |
+| `multi_stats.json` | totaux papier des trois |
 | `scan_log_DATE.jsonl` | résumé chaque minute |
 | `matching_report.json` | appariements douteux et presque appariés |
 | `bankroll.json` | bankroll papier |
@@ -151,6 +184,7 @@ Une équipe a un nom différent sur les deux sites ? Cherche-la dans `matching_r
 | « aucune cote Stake reçue » | ouvre stake.bet et vérifie que le userscript est actif |
 | « requêtes refusées sur le port Stake » | réinstalle `stake_prematch.user.js` |
 | « onglet Stake ralenti » | garde la fenêtre Stake visible |
+| « [multi] … illisible » | un autre site ne répond pas ; le reste continue. Code 401 ou 403 : vérifie sa clé dans `.env` |
 | « mise NON saisie » dans le bandeau | affiche Stake en dollars, ou saisis l'équivalent à la main |
 
 Dans la console de l'onglet Stake, `__stakePrematch` montre l'état du script (`counts`, `err`, `postStatus`).
@@ -164,6 +198,8 @@ Dans la console de l'onglet Stake, `__stakePrematch` montre l'état du script (`
 | `arb.py` | calcul des surebets |
 | `pm_prematch.py` | matchs et carnets Polymarket |
 | `stake_feed.py` | récepteur local des cotes Stake |
+| `books.py` | lecture de Kalshi, SX Bet, Cloudbet et Pinnacle |
+| `multi.py` | comparaison entre sites, ordres posés fictifs, value bets |
 | `live_sequence.py` | séquence réelle |
 | `poly_sdk.py`, `poly_orders.py` | ordres Polymarket (SDK récent, ancien SDK) |
 | `bankroll.py`, `real_bankroll.py` | bankroll papier, bankroll réelle |

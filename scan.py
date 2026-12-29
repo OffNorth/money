@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import pathlib
 import threading
 import time
@@ -325,6 +326,7 @@ class Scanner:
         self.asks_ts: dict[str, float] = {}     # token -> instant du dernier relevé du carnet
         self.spent: dict[str, float] = {}      # token Polymarket -> $ déjà pris depuis le dernier rafraîchissement du carnet
         self.tick_no = 0
+        self.multi = None                      # comparaison avec d'autres sites (multi.py), lecture seule
         self.live: dict[str, dict] = {}        # surebets actuellement visibles : clé -> {first, last, max_margin, row}
         DATA.mkdir(exist_ok=True)
         self.bank = Bankroll(DATA / "bankroll.json", args.bankroll, args.per_match, args.min_bet,
@@ -357,6 +359,8 @@ class Scanner:
     def refresh_games(self):
         events = pm.fetch_upcoming_events(self.args.days)
         self.n_events = len(events)
+        if self.multi:
+            self.multi.raw = events            # la comparaison entre sites réutilise ce relevé
         self.games = pm.parse_games(events, self.args.days)
         self.events_ts = time.time()
         self.match_sig = None                  # force un nouvel appariement
@@ -737,6 +741,8 @@ class Scanner:
         if real:
             log("  [réel] " + real)
         log("  " + self.freshness(stake))
+        if self.multi:
+            log("  " + self.multi.line())
         if self.sim_line():
             log("  " + self.sim_line())
         if rep.get("time_misses"):
@@ -750,6 +756,29 @@ class Scanner:
             log(f"  ⚠ {self.feed.refused} requêtes refusées sur le port Stake : userscript plus ancien que v0.14 ? (réinstalle stake_prematch.user.js)")
         if not stake:
             log("  (aucune cote Stake reçue : userscript actif ? stake.bet ouvert dans le navigateur ?)")
+
+
+def make_multi(args, feed, webhook, ap=None):
+    """Comparaison avec les autres sites (lecture seule), ou None si désactivée."""
+    wanted = [n.strip().lower() for n in args.books.split(",") if n.strip()]
+    if not wanted or wanted in (["aucun"], ["none"]):
+        return None
+    import multi
+    from poly_account import load_env
+    keys = ("SX_API_KEY", "CLOUDBET_API_KEY", "ODDS_API_KEY", "ODDS_API_DAILY")
+    env = load_env()
+    env = {k: os.environ.get(k) or env.get(k) or "" for k in keys}      # aucune autre ligne de .env n'est transmise
+    try:
+        sources = multi.build_sources(wanted, env, DATA, args.days)
+    except ValueError as e:
+        if ap:
+            ap.error(str(e))
+        raise
+    if not sources:
+        return None
+    log("Autres sites (lecture seule, papier) : " + ", ".join(s.name for s in sources))
+    return multi.Multi(DATA, sources, feed.fetch, (lambda text: notify.post(webhook, text)) if webhook else None, days=args.days,
+                       min_margin=args.multi_margin, maker_margin=args.maker_margin, value_edge=args.value_edge, per_match=args.per_match)
 
 
 def main():
@@ -785,6 +814,11 @@ def main():
     ap.add_argument("--min-bet", type=float, default=1.0, help="mise totale minimale (en dessous : pas de mise)")
     ap.add_argument("--lock-hours", type=float, default=12.0, help="argent libéré d'office N h après le début si Polymarket ne marque pas le match fini")
     ap.add_argument("--reset-bankroll", action="store_true", help="repart de zéro (efface data/bankroll.json)")
+    ap.add_argument("--books", default="kalshi,sxbet,cloudbet,pinnacle",
+                    help="autres sites comparés, en lecture seule et sur le papier (« aucun » pour désactiver) ; sxbet, cloudbet et pinnacle demandent une clé dans .env")
+    ap.add_argument("--multi-margin", type=float, default=0.005, help="autres sites : marge minimale d'un surebet signalé (0.005 = 0,5 %%)")
+    ap.add_argument("--maker-margin", type=float, default=0.01, help="autres sites : marge minimale d'un ordre posé fictif sur Polymarket (0.01 = 1 %%)")
+    ap.add_argument("--value-edge", type=float, default=0.03, help="autres sites : avantage minimal d'une value bet face à Pinnacle (0.03 = 3 %%)")
     ap.add_argument("--port", type=int, default=8766)
     args = ap.parse_args()
     if not args.sim_delay:
@@ -806,12 +840,18 @@ def main():
     sc = Scanner(feed, args, webhook)
     if args.live_poly:
         sc.enable_live(webhook)
+    sc.multi = make_multi(args, feed, webhook, ap)
+    if sc.multi and not args.once:
+        sc.multi.start()
     last_summary = 0.0
     try:
         while True:
             t0 = time.time()
             try:
                 stake, rows, now = sc.tick()
+                if args.once and sc.multi:
+                    log("Autres sites : un relevé complet (plusieurs minutes la première fois)…")
+                    sc.multi.cycle()
                 if args.once or time.time() - last_summary >= args.summary_every:
                     sc.summary(stake, rows, now)
                     last_summary = time.time()

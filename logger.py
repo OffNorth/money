@@ -14,7 +14,7 @@ import notify
 # lignes du PAPIER (bankroll fictive, séquences simulées, mises fictives) : jamais envoyées dans le salon « argent réel »
 # lignes de l'ARGENT RÉEL : si un salon « argent réel » existe, elles n'apparaissent QUE là (pas dans « logs », qui reste le salon du papier)
 REAL_MARKERS = ("[réel]", "MODE RÉEL", "bankroll réelle", "argent réel", "Compte portefeuille")
-PAPER_MARKERS = ("investis (libre", "[sim", "séquence +", "-> mise", "RE-ENTRÉE", "pas de mise", "match fini", "Injection de", "Bankroll remise")
+PAPER_MARKERS = ("[multi]", "investis (libre", "[sim", "séquence +", "-> mise", "RE-ENTRÉE", "pas de mise", "match fini", "Injection de", "Bankroll remise")
 
 
 class Logger:
