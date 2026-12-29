@@ -21,6 +21,15 @@ python scan.py
 
 Sous Windows avec plusieurs versions de Python : `py -3.12 scan.py`.
 
+### Windows : laisser tourner en continu
+
+Double-clique sur `lancer.bat`. Il démarre le bot **en mode papier**, le relance s'il plante et empêche le PC de se mettre en veille. `Ctrl+C` ou fermer la fenêtre l'arrête.
+
+- Garde stake.bet ouvert dans une fenêtre visible : le lanceur n'ouvre pas Chrome.
+- Sur un portable, fermer l'écran peut quand même le mettre en veille.
+- Des options peuvent être ajoutées depuis un terminal : `lancer.bat --days 2`.
+- Le mode réel est refusé : après un ordre au résultat inconnu, c'est à toi de vérifier avant de relancer.
+
 ## Comment ça marche
 
 ```
@@ -151,6 +160,7 @@ Dans la console de l'onglet Stake, `__stakePrematch` montre l'état du script (`
 | Fichier | Rôle |
 | --- | --- |
 | `scan.py` | boucle principale, appariement, alertes, simulation |
+| `lancer.bat`, `lancer.py` | lancement en continu, mode papier |
 | `arb.py` | calcul des surebets |
 | `pm_prematch.py` | matchs et carnets Polymarket |
 | `stake_feed.py` | récepteur local des cotes Stake |
